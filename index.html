@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Morse Master, Estabilidade Pro v1.8.2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        :root {
+            --primary: #3b82f6;
+            --emerald: #10b981;
+            --bg-dark: #0f172a;
+        }
+
+        body {
+            font-family: 'JetBrains+Mono', monospace;
+            background-color: var(--bg-dark);
+            color: #f1f5f9;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+
+        .keyer-active {
+            transform: scale(0.95) translateY(4px);
+            background-color: var(--primary) !important;
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.4);
+        }
+
+        .tab-active {
+            border-bottom: 3px solid var(--primary);
+            color: var(--primary);
+        }
+
+        .level-btn-active {
+            background-color: var(--primary) !important;
+            color: white !important;
+            border-color: #60a5fa !important;
+            transform: scale(1.05);
+        }
+
+        .flashlight-glow {
+            transition: background-color 0.05s ease, box-shadow 0.05s ease;
+        }
+        .flashlight-on {
+            background-color: #fde047 !important;
+            box-shadow: 0 0 60px #fde047, 0 0 100px rgba(253, 224, 71, 0.3);
+        }
+
+        .level-carousel {
+            display: flex;
+            overflow-x: auto;
+            scroll-behavior: smooth;
+            gap: 0.5rem;
+            padding: 1rem 0.5rem;
+            mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        .level-chip {
+            flex: 0 0 auto;
+            min-width: 4.5rem;
+            text-align: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+            padding: 0.5rem 0.75rem;
+            border-radius: 9999px;
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            color: #94a3b8;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .option-btn { transition: all 0.2s; }
+        .option-btn:active { transform: scale(0.98); }
+        .option-correct { background-color: #10b981 !important; color: white; border-color: #059669; }
+        .option-wrong { background-color: #ef4444 !important; color: white; border-color: #dc2626; opacity: 0.8; }
+
+        .challenge-mode-box {
+            @apply flex flex-col items-center justify-center p-4 rounded-2xl border-2 transition-all cursor-pointer select-none bg-slate-800/50 border-slate-700 opacity-60;
+        }
+        
+        .mode-receive-active {
+            @apply border-blue-500 bg-blue-600/10 shadow-lg shadow-blue-900/20 scale-105 opacity-100;
+            color: #60a5fa;
+        }
+
+        .mode-send-active {
+            @apply border-emerald-500 bg-emerald-600/10 shadow-lg shadow-emerald-900/20 scale-105 opacity-100;
+            color: #34d399;
+        }
+
+        .modal-enter { animation: modalFadeIn 0.3s ease-out; }
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .control-bar {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 1rem;
+            padding: 0.75rem 1.5rem;
+            background-color: rgba(15, 23, 42, 0.7);
+            border-radius: 9999px;
+            border: 1px solid rgba(51, 65, 85, 0.5);
+            width: fit-content;
+            margin: 0 auto;
+            backdrop-filter: blur(8px);
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 34px;
+            height: 20px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider-toggle {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #334155;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider-toggle:before {
+            position: absolute;
+            content: "";
+            height: 14px; width: 14px;
+            left: 3px; bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider-toggle { background-color: #3b82f6; }
+        input:checked + .slider-toggle:before { transform: translateX(14px); }
+
+        .morse-visual-container {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px; 
+        }
+        .morse-dot { width: 4px; height: 4px; background-color: currentColor; border-radius: 50%; }
+        .morse-dash { width: 12px; height: 4px; background-color: currentColor; border-radius: 2px; }
+        .large-morse .morse-dot { width: 8px; height: 8px; }
+        .large-morse .morse-dash { width: 24px; height: 8px; border-radius: 4px; }
+        .large-morse.morse-visual-container { gap: 8px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 overflow-x-hidden pb-16">
+
+    <!-- Modal Informações -->
+    <div id="commonModal" class="fixed inset-0 bg-black/80 z-[200] hidden flex items-center justify-center p-6 backdrop-blur-md">
+        <div class="bg-slate-800 border border-slate-700 w-full max-w-md rounded-3xl shadow-2xl overflow-hidden modal-enter">
+            <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                <h3 id="modalTitle" class="text-lg font-bold text-blue-400 uppercase tracking-widest font-bold"></h3>
+                <button id="closeModal" class="text-slate-400 hover:text-white text-3xl font-bold">&times;</button>
+            </div>
+            <div id="modalBody" class="p-8 text-sm leading-relaxed text-slate-300 max-h-[70vh] overflow-y-auto"></div>
+            <div class="p-6 bg-slate-900/50">
+                <button id="closeModalBtn" class="bg-blue-600 hover:bg-blue-500 text-white w-full py-3 rounded-2xl font-bold text-xs uppercase tracking-widest transition-all shadow-lg active:scale-95">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Ajustes -->
+    <div id="settingsModal" class="fixed inset-0 bg-black/90 z-[210] hidden flex items-center justify-center p-6 backdrop-blur-md">
+        <div class="bg-slate-800 border border-slate-700 w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden">
+            <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                <h3 class="text-xs font-black text-blue-400 uppercase tracking-widest font-bold">Ajustes do Sistema</h3>
+                <button id="closeSettings" class="text-slate-400 hover:text-white text-2xl transition-colors font-bold">&times;</button>
+            </div>
+            <div class="p-8 flex flex-col gap-8">
+                <div id="automationSettings" class="flex flex-col gap-6">
+                    <div class="flex flex-col gap-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase font-black text-slate-400">Revelação Auto</span>
+                            <label class="switch"><input type="checkbox" id="autoRevealToggle" checked><span class="slider-toggle"></span></label>
+                        </div>
+                        <input type="range" id="revealTimerInput" min="0.5" max="5.0" step="0.5" value="2.0" class="w-full h-1 bg-slate-700 rounded-lg appearance-none accent-blue-500">
+                        <div class="flex justify-between text-[9px] font-bold text-slate-500"><span>Tempo Resposta</span><span id="revealTimeValue">2.0s</span></div>
+                    </div>
+                    <div class="flex flex-col gap-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] uppercase font-black text-slate-400">Próxima Auto</span>
+                            <label class="switch"><input type="checkbox" id="autoNextToggle" checked><span class="slider-toggle"></span></label>
+                        </div>
+                        <input type="range" id="nextTimerInput" min="1.0" max="8.0" step="0.5" value="3.0" class="w-full h-1 bg-slate-700 rounded-lg appearance-none accent-blue-500">
+                        <div class="flex justify-between text-[9px] font-bold text-slate-500"><span>Intervalo</span><span id="nextTimeValue">3.0s</span></div>
+                    </div>
+                </div>
+                <div id="challengeSettings" class="flex flex-col gap-6 border-t border-slate-700/50 pt-6">
+                    <div class="flex flex-col gap-3">
+                        <span class="text-[10px] uppercase font-black text-slate-400">Meta de Acertos (Nível)</span>
+                        <div class="flex items-center gap-4">
+                            <input type="range" id="hitsTargetInput" min="5" max="30" step="5" value="10" class="w-full h-1 bg-slate-700 rounded-lg appearance-none accent-blue-500">
+                            <span id="hitsTargetValue" class="text-xs font-black text-blue-400 w-8 text-center">10</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="p-4 bg-slate-900/50 text-center">
+                <button id="saveSettingsBtn" class="bg-blue-600 hover:bg-blue-500 text-white w-full py-3 rounded-2xl font-bold text-xs uppercase tracking-widest transition-all shadow-lg active:scale-95">Salvar Ajustes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Transmissão Livre -->
+    <div id="freeSendModal" class="fixed inset-0 bg-slate-950 z-[220] hidden flex flex-col items-center p-6">
+        <div class="w-full max-w-2xl flex justify-between items-center mb-8">
+            <h3 class="text-xs font-black uppercase tracking-[0.3em] text-blue-500">Transmissão Livre</h3>
+            <button id="closeFreeSend" class="text-slate-500 hover:text-white text-sm font-bold uppercase tracking-widest">Sair</button>
+        </div>
+        <div class="w-full max-w-2xl flex flex-col flex-grow items-center justify-center gap-12">
+            <div class="w-full bg-slate-900/50 rounded-3xl p-8 border border-slate-800 min-h-[150px] flex items-center justify-center text-center shadow-inner">
+                <div id="freeSendText" class="text-5xl font-black text-white break-words selection:bg-blue-500/30">...</div>
+            </div>
+            <div id="freeSendKeyer" class="w-48 h-48 bg-slate-800 rounded-full flex items-center justify-center cursor-pointer select-none shadow-2xl border-[6px] border-slate-700 transition-all active:scale-90 active:bg-blue-600 active:border-blue-500">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="w-24 h-24 text-white">
+                    <path d="M2 19h20M5 19v-4h14v4M12 15V7a2 2 0 0 1 2-2h4M12 7H8M18 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div id="freeSendMorse" class="h-6 text-blue-400 font-mono text-xl tracking-widest mt-4"></div>
+            <button id="clearFreeSend" class="bg-slate-800 hover:bg-slate-700 text-slate-400 px-10 py-3 rounded-full font-black text-[10px] uppercase tracking-widest transition-all active:scale-95">Limpar Visor</button>
+        </div>
+    </div>
+
+    <header class="w-full max-w-2xl text-center mb-6">
+        <div class="flex items-center justify-center gap-4 py-2">
+            <h1 class="text-4xl font-extrabold text-blue-400 tracking-tight">Morse Master</h1>
+            <button class="info-btn p-2 rounded-full bg-slate-800/50 hover:bg-slate-700 transition-all shadow-md" onclick="showAbout()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </button>
+        </div>
+        
+        <nav id="mainTabsContainer" class="flex justify-center gap-6 mt-4 border-b border-slate-800 overflow-x-auto whitespace-nowrap">
+            <button id="tabSend" class="pb-3 px-2 font-bold uppercase tracking-widest text-xs tab-active transition-all">Enviar</button>
+            <button id="tabReceive" class="pb-3 px-2 font-bold uppercase tracking-widest text-xs text-slate-500 transition-all">Receber</button>
+            <button id="tabChallenge" class="pb-3 px-2 font-bold uppercase tracking-widest text-xs text-slate-500 transition-all">Desafiar</button>
+        </nav>
+
+        <div class="flex items-center justify-center gap-4 mt-6 bg-slate-800/30 p-3 rounded-2xl border border-slate-800 shadow-sm">
+            <span id="volIcon" class="text-blue-500 text-lg">🔊</span>
+            <input type="range" id="globalVolumeSlider" min="0" max="0.5" step="0.01" value="0.15" class="w-full max-w-[180px] h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500">
+            <span id="volValue" class="text-[11px] font-bold text-slate-400 w-10 text-right">30%</span>
+        </div>
+    </header>
+
+    <main class="w-full max-w-2xl flex flex-col gap-8">
+        
+        <!-- SEÇÃO ENVIAR -->
+        <div id="sectionSend" class="flex flex-col gap-6">
+            <div class="bg-slate-800/80 rounded-3xl p-8 border border-slate-700 flex flex-col items-center gap-6 shadow-xl">
+                <div class="flex items-center justify-center gap-3">
+                    <h2 class="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Treino Progressivo</h2>
+                    <button class="text-blue-500 hover:text-blue-400 transition-colors p-1" onclick="openSettings('send')">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1  1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </button>
+                </div>
+                <div class="w-full relative px-2"><div class="level-carousel" id="sendTrainingLevels"></div></div>
+                <div class="w-full bg-slate-900/40 rounded-2xl p-4 text-center border border-slate-700/50 shadow-inner">
+                    <div id="sendLevelContent" class="flex flex-wrap justify-center gap-6"></div>
+                </div>
+                <div class="bg-slate-900/60 p-10 rounded-3xl border border-slate-700 w-full text-center shadow-inner mt-4">
+                    <span class="text-[10px] text-slate-500 uppercase font-black block mb-4 tracking-[0.2em]">Transmita agora</span>
+                    <div id="trainingTargetChar" class="text-7xl font-black text-emerald-400 transition-all">?</div>
+                </div>
+                <div class="flex flex-col items-center w-full mt-4">
+                    <div id="trainingKeyer" class="w-40 h-40 bg-slate-700 rounded-full flex items-center justify-center cursor-pointer select-none shadow-2xl border-[6px] border-slate-600 transition-all duration-75 active:scale-95 active:bg-emerald-600 active:border-emerald-500 mb-8">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="w-20 h-20 text-white"><path d="M2 19h20M5 19v-4h14v4M12 15V7a2 2 0 0 1 2-2h4M12 7H8M18 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                    <div class="control-bar">
+                        <button id="trainingSessionToggle" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-1.5 rounded-full font-black uppercase text-[10px] border border-slate-600 flex items-center justify-center gap-2 min-w-[80px] transition-all">
+                            <span id="trainingSessionStatusDot" class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"></span><span id="trainingSessionText">OFF</span>
+                        </button>
+                        <button class="audio-toggle-btn w-10 h-10 bg-slate-800 hover:bg-slate-700 text-blue-400 rounded-2xl flex items-center justify-center border border-slate-700 transition-all shadow-md active:scale-95">🔊</button>
+                        <button id="trainingRepeat" class="w-10 h-10 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 rounded-2xl flex items-center justify-center border border-blue-600/20 transition-all text-xl active:scale-95">↻</button>
+                    </div>
+                </div>
+                <div id="trainingCurrentMorse" class="h-6 text-emerald-400 font-bold text-xl tracking-widest mt-4"></div>
+                <div id="trainingFeedback" class="h-12 w-full text-[11px] font-black uppercase text-center flex items-center justify-center px-4 rounded-xl mt-2 transition-all"></div>
+                <button id="openFreeSend" class="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 py-3 px-10 rounded-2xl font-black text-[10px] uppercase tracking-widest border border-emerald-600/20 mt-4 active:scale-95 transition-all shadow-sm">Transmissão Livre</button>
+            </div>
+        </div>
+
+        <!-- ABA RECEBER -->
+        <div id="sectionReceive" class="hidden flex flex-col gap-6">
+            <div class="bg-slate-800/80 rounded-3xl p-8 border border-slate-700 flex flex-col items-center gap-6 shadow-xl">
+                <div class="flex items-center justify-center gap-3">
+                    <h2 class="text-xs font-black uppercase tracking-[0.2em] text-slate-400">Treino Progressivo</h2>
+                    <button class="text-blue-500 hover:text-blue-400 transition-colors p-1" onclick="openSettings('receive')">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1  1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1-2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </button>
+                </div>
+                <div class="w-full relative px-2"><div class="level-carousel" id="receiveLevels"></div></div>
+                <div class="w-full bg-slate-900/40 rounded-2xl p-4 text-center border border-slate-700/50 shadow-inner">
+                    <div id="receiveLevelContent" class="flex flex-wrap justify-center gap-6"></div>
+                </div>
+                <div class="flex flex-col items-center mt-6 w-full">
+                    <div id="flashlightReceive" class="w-28 h-28 rounded-full bg-slate-700 border-[6px] border-slate-600 flashlight-glow mb-8 shadow-2xl transition-all"></div>
+                    <div class="control-bar">
+                        <button id="sessionToggle" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-1.5 rounded-full font-black uppercase text-[10px] border border-slate-600 flex items-center justify-center gap-2 min-w-[80px] active:scale-95 transition-all">
+                            <span id="sessionStatusDot" class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"></span><span id="sessionText">OFF</span>
+                        </button>
+                        <button class="audio-toggle-btn w-10 h-10 bg-slate-800 hover:bg-slate-700 text-blue-400 rounded-2xl flex items-center justify-center border border-slate-700 transition-all shadow-md active:scale-95">🔊</button>
+                        <button id="playChallenge" class="w-10 h-10 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 rounded-2xl flex items-center justify-center border border-blue-600/20 transition-all text-2xl shadow-sm active:scale-95">↻</button>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center gap-4 w-full max-w-xs mt-6">
+                    <div id="answerDisplay" class="flex flex-col items-center justify-center min-h-[140px] bg-slate-900/50 rounded-3xl py-6 border border-slate-700/50 w-full shadow-inner">
+                        <div id="answerChar" class="text-6xl font-black text-transparent transition-all">?</div>
+                        <div id="answerMorse" class="mt-4 text-blue-400/80 h-4 font-mono transition-all"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 w-full">
+                        <button id="showAnswer" class="bg-slate-700 hover:bg-slate-600 text-slate-100 py-3 rounded-2xl font-bold text-[10px] uppercase tracking-widest shadow-md active:scale-95">Revelar</button>
+                        <button id="nextChallenge" class="bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-2xl font-bold text-[10px] uppercase tracking-widest shadow-md active:scale-95">Próxima</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA DESAFIAR -->
+        <div id="sectionChallenge" class="hidden flex flex-col gap-6">
+            <div class="bg-slate-800/80 rounded-3xl p-8 border border-slate-700 flex flex-col items-center gap-6 shadow-xl">
+                
+                <div class="w-full flex flex-col items-center gap-4">
+                    <div class="flex flex-row items-center justify-center gap-3">
+                        <h2 class="text-xs font-black uppercase tracking-[0.2em] text-slate-400 font-bold">Desafios</h2>
+                        <button class="text-blue-500 hover:text-blue-400 transition-colors p-1" onclick="openSettings('challenge')">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1  1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        </button>
+                    </div>
+                    <div class="flex flex-row items-center justify-center gap-4 w-full">
+                        <div class="text-[10px] bg-slate-900 px-4 py-1.5 rounded-full border border-slate-700 font-black uppercase text-blue-400 shadow-inner">
+                            Pontos: <span id="challengeScore" class="text-white">0</span> / <span id="challengeTotal" class="text-slate-500">0</span>
+                        </div>
+                        <div class="text-[9px] text-blue-500/80 font-bold uppercase tracking-tight">
+                            Acertos: <span id="levelHits">0</span> / <span class="hits-limit-disp">10</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 w-full max-w-sm mb-4 mt-2">
+                    <div id="btnModeReceive" class="challenge-mode-box mode-receive-active"><span class="text-3xl mb-1">👂</span><h4>Recepção</h4><span id="labelReceive" class="text-[7px] font-black bg-blue-500 text-white px-2 py-0.5 rounded-full mt-2">ATIVO</span></div>
+                    <div id="btnModeSend" class="challenge-mode-box">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="w-8 h-8 mb-1"><path d="M2 19h20M5 19v-4h14v4M12 15V7a2 2 0 0 1 2-2h4M12 7H8M18 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <h4>Transmissão</h4><span id="labelSend" class="hidden text-[7px] font-black bg-emerald-500 text-white px-2 py-0.5 rounded-full mt-2">ATIVO</span></div>
+                </div>
+
+                <div class="w-full relative px-2"><div class="level-carousel" id="challengeLevels"></div></div>
+                
+                <div id="challengeContent" class="w-full flex flex-col items-center gap-6 min-h-[350px]">
+                    <!-- MODO RECEPÇÃO -->
+                    <div id="modeReceiveArea" class="w-full flex flex-col items-center gap-6">
+                        <div id="flashlightChallenge" class="w-28 h-28 rounded-full bg-slate-700 border-[6px] border-slate-600 flashlight-glow shadow-xl mt-4 transition-all"></div>
+                        <div id="challengeMorseDisplay" class="h-6 flex items-center justify-center text-blue-400 font-bold tracking-widest font-mono transition-all"></div>
+                        <div class="control-bar mt-2">
+                            <button id="sessionToggleChallenge" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-1.5 rounded-full font-black uppercase text-[10px] border border-slate-600 flex items-center justify-center gap-2 min-w-[80px] active:scale-95 transition-all">
+                                <span id="sessionStatusDotChallenge" class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"></span><span id="sessionTextChallenge">OFF</span>
+                            </button>
+                            <button class="audio-toggle-btn w-10 h-10 bg-slate-800 hover:bg-slate-700 text-blue-400 rounded-2xl flex items-center justify-center border border-slate-700 transition-all shadow-md active:scale-95">🔊</button>
+                            <button id="playChallengeQuiz" class="w-10 h-10 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 rounded-2xl flex items-center justify-center border border-blue-600/20 transition-all text-xl shadow-sm active:scale-95">↻</button>
+                        </div>
+                        <div id="challengeOptions" class="grid grid-cols-2 gap-4 w-full max-sm:px-4 max-w-sm mt-4"></div>
+                    </div>
+                    <!-- MODO TRANSMISSÃO -->
+                    <div id="modeSendArea" class="hidden w-full flex flex-col items-center gap-6">
+                        <div class="bg-slate-900/60 p-8 rounded-3xl border border-slate-700 w-full text-center shadow-inner mt-4"><span class="text-[10px] text-slate-500 uppercase font-black block mb-4 tracking-[0.2em]">Transmita as Letras</span><div id="targetLetters" class="text-5xl font-black tracking-[0.4em] text-emerald-400 opacity-20 transition-opacity">---</div></div>
+                        <div id="challengeKeyer" class="w-32 h-32 bg-slate-700/50 rounded-full flex items-center justify-center cursor-not-allowed select-none shadow-2xl border-[6px] border-slate-600 transition-all active:scale-95 mb-4 shadow-[0_0_30px_rgba(0,0,0,0.3)]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="w-14 h-14 grayscale opacity-30"><path d="M2 19h20M5 19v-4h14v4M12 15V7a2 2 0 0 1 2-2h4M12 7H8M18 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+                        <div class="control-bar">
+                            <button id="sessionToggleTransmission" class="bg-slate-700 hover:bg-slate-600 text-white px-5 py-1.5 rounded-full font-black uppercase text-[10px] border border-slate-600 flex items-center justify-center gap-2 min-w-[80px] active:scale-95 transition-all">
+                                <span id="sessionStatusDotTransmission" class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"></span><span id="sessionTextTransmission">OFF</span>
+                            </button>
+                            <button class="audio-toggle-btn w-10 h-10 bg-slate-800 hover:bg-slate-700 text-blue-400 rounded-2xl flex items-center justify-center border border-slate-700 shadow-md active:scale-95">🔊</button>
+                            <button id="btnHintLevelUp" class="hidden w-10 h-10 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-500 rounded-2xl flex items-center justify-center border border-yellow-500/20 shadow-sm text-xl font-black active:scale-95 transition-all">?</button>
+                        </div>
+                        <div class="w-full bg-slate-900/80 p-6 rounded-2xl border border-slate-700 min-h-[100px] flex flex-col items-center justify-center shadow-inner mt-4"><div id="currentInputMorse" class="h-6 text-emerald-400 font-bold mb-3 font-mono transition-all"></div><div id="currentInputText" class="text-4xl font-black tracking-[0.3em] text-white opacity-20 transition-opacity">...</div></div>
+                        <button id="btnClearSendChallenge" disabled class="bg-slate-700 text-slate-500 px-10 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all cursor-not-allowed shadow-md active:scale-95">Limpar Visor</button>
+                    </div>
+                    <div id="challengeFeedback" class="h-12 w-full text-[11px] font-black uppercase mt-2 text-center flex items-center justify-center px-4 rounded-xl transition-all"></div>
+                    <button id="nextChallengeQuiz" class="hidden bg-slate-700 hover:bg-slate-600 text-white px-10 py-3 rounded-2xl font-black uppercase text-[10px] transition-all shadow-xl active:scale-95">Próximo</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- GUIA DE SÍMBOLOS -->
+        <details class="morse-chart-bg rounded-3xl shadow-2xl border border-blue-400/20 overflow-hidden group backdrop-blur-sm mt-4">
+            <summary class="flex justify-between items-center p-6 cursor-pointer select-none hover:bg-blue-500/10 transition-colors"><h2 class="text-sm font-black text-white uppercase tracking-[0.2em]">Guia de Símbolos</h2><span class="text-white transition-transform group-open:rotate-180 font-bold font-bold">▼</span></summary>
+            <div class="p-8 pt-2 border-t border-blue-300/10"><div class="flex justify-end mb-6"><button id="toggleMnemonic" class="text-[10px] bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-xl font-bold uppercase border border-white/10 active:scale-95 transition-all">Ver Mnemônica</button></div><div id="symbolGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4 text-center text-white pb-6"></div><div id="mnemonicContainer" class="hidden mt-6 p-4 bg-white/5 rounded-3xl border border-white/5"><img src="image_0.png" alt="Guia Mnemônico" class="ref-image-mnemonic mx-auto shadow-2xl"></div></div>
+        </details>
+    </main>
+
+    <footer class="mt-auto py-8 text-slate-500 text-[10px] font-bold text-center px-8 leading-relaxed max-w-lg">
+        Toque curto para ponto, toque longo para traço, pratique a audição e a visão, de forma constante, com atenção.
+    </footer>
+
+    <script>
+        // --- ESTADO GLOBAL (CONSOLIDADO) ---
+        const UNIT = 100;
+        const MORSE_CODE = { '.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E', '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I', '.---': 'J', '-.-': 'K', '.-..': 'L', '--': 'M', '-.': 'N', '---': 'O', '.--.': 'P', '--.-': 'Q', '.-.': 'R', '...': 'S', '-': 'T', '..-': 'U', '...-': 'V', '.--': 'W', '-..-': 'X', '-.--': 'Y', '--..': 'Z', '.----': '1', '..---': '2', '...--': '3', '....-': '4', '.....': '5', '-....': '6', '--...': '7', '---..': '8', '----.': '9', '-----': '0', '.--.-.': '@', '.-...': '&', '-.-.--': '!', '..--..': '?', '--..--': ',', '.-.-.-': '.' };
+        const LEVELS = { 1: ['.', '-'], 2: ['..', '--'], 3: ['.-', '-.'], 4: ['...', '..-'], 5: ['.-.', '.--'], 6: ['-..', '-.-'], 7: ['--.', '---'], 8: ['....', '...-'], 9: ['..-.', '.-..'], 10: ['.--.', '.---'], 11: ['-...', '-..-'], 12: ['-.-.', '-.--'], 13: ['--..', '--.-'], 14: ['.----', '..---'], 15: ['...--', '....-'], 16: ['.....', '-....'], 17: ['--...', '---..'], 18: ['----.', '-----'], 19: ['.--.-.', '.-...'], 20: ['-.-.--', '..--..'], 21: ['--..--', '.-.-.-'] };
+
+        let audioCtx = null, gainNode = null, currentLevel = 1, soundEnabled = true;
+        let sessionRunning = false, quizSessionRunning = false, transmissionSessionRunning = false, trainingSessionRunning = false;
+        let challengeMode = 'receive', globalVolume = 0.15, autoRevealTimer = null, autoNextTimer = null;
+        let correctHitsCounter = 0, isLevelUpPending = false, quizChallenge = null, trainingTarget = null, hitsToLevelUp = 10;
+        let trainingMorse = "", challengeTransmitMorse = "", challengeTransmitText = "", currentTargetWord = "";
+        let trainingIsPressed = false, trainingPressStart = 0, trainingLastUp = Date.now(), trainingOsc = null;
+        let fMorse = "", fPressed = false, fStart = 0, fLastUp = Date.now();
+        let receiveChallenge = null, sections = {};
+
+        const BACKLOG_INFO = `<div class="mt-8 pt-6 border-t border-slate-700 text-left"><p class="font-black text-blue-400 uppercase text-[10px] tracking-widest mb-4">Histórico de Versões</p><div class="space-y-4"><div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-700/50"><p class="text-xs font-black text-white mb-2">v1.8.2 (Refatoração de Desafio e Navegação)</p><ul class="text-[11px] space-y-1 text-slate-400"><li>• Resolvido erro de referência UNIT movendo constantes para o topo absoluto do script, de forma técnica.</li><li>• Ajustada a lógica de desligamento automático das sessões ao trocar de aba principal, de forma organizada.</li><li>• Estabilizado o motor de desafio de transmissão para garantir feedback visual instantâneo e conversão de visor, com atenção.</li></ul></div></div></div>`;
+
+        // --- MOTOR ÁUDIO ---
+        function initAudio() { if (!audioCtx) { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); gainNode = audioCtx.createGain(); gainNode.connect(audioCtx.destination); gainNode.gain.value = 0; } if (audioCtx.state === 'suspended') audioCtx.resume(); }
+        function playTone(duration, targetFlashlight) {
+            initAudio(); const osc = audioCtx.createOscillator(); osc.type = 'sine'; osc.frequency.setValueAtTime(600, audioCtx.currentTime); osc.connect(gainNode);
+            if (targetFlashlight) targetFlashlight.classList.add('flashlight-on');
+            if (soundEnabled) gainNode.gain.setTargetAtTime(globalVolume, audioCtx.currentTime, 0.005);
+            osc.start();
+            return new Promise(resolve => { setTimeout(() => { if (targetFlashlight) targetFlashlight.classList.remove('flashlight-on'); if (soundEnabled) gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.005); setTimeout(() => { osc.stop(); osc.disconnect(); resolve(); }, 50); }, duration); });
+        }
+        async function playMorseSequence(sequence, targetFlashlight, visualElement = null) {
+            if (visualElement) visualElement.innerHTML = getMorseHTML("", true);
+            let currentSeq = ""; for (let i = 0; i < sequence.length; i++) {
+                const char = sequence[i]; const dur = char === '-' ? UNIT * 3 : UNIT;
+                currentSeq += char; if (visualElement) visualElement.innerHTML = getMorseHTML(currentSeq, true);
+                await playTone(dur, targetFlashlight); await new Promise(r => setTimeout(r, UNIT));
+            }
+        }
+        function getMorseHTML(code, isLarge = false) { const units = code.split('').map(char => `<span class="${char === '.' ? 'morse-dot' : 'morse-dash'}"></span>`).join(''); return `<div class="morse-visual-container ${isLarge ? 'large-morse' : ''}">${units}</div>`; }
+
+        // --- UI GERAL ---
+        function showModal(title, bodyHtml) { modalTitle.textContent = title; modalBody.innerHTML = bodyHtml; commonModal.classList.remove('hidden'); }
+        function showAbout() { showModal("Sobre o Morse Master", `<div class="space-y-6"><div><p class="font-black text-blue-400 uppercase text-[10px] mb-1 font-bold">Data</p><p class="text-sm font-bold">21 de Fevereiro de 2026</p></div><div><p class="font-black text-blue-400 uppercase text-[10px] mb-1 font-bold">Desenvolvimento</p><p class="text-sm font-bold">Aldemar Araujo utilizando Gemini AI (Google)</p></div><div><p class="font-black text-blue-400 uppercase text-[10px] mb-1 font-bold">Objetivo</p><p class="text-sm leading-relaxed">Proporcionar um aprendizado interativo para o código Morse com foco em UX unificada e sessões automáticas inteligentes, de forma prática.</p></div>${BACKLOG_INFO}</div>`); }
+        function openSettings(origin) { document.getElementById('automationSettings').classList.toggle('hidden', origin === 'challenge'); document.getElementById('challengeSettings').classList.toggle('hidden', origin !== 'challenge'); document.getElementById('settingsModal').classList.remove('hidden'); }
+        function updateProgressUI() { const el = document.getElementById('levelHits'); if(el) el.textContent = correctHitsCounter; }
+        function toggleAudioState() { soundEnabled = !soundEnabled; document.querySelectorAll('.audio-toggle-btn, .training-audio-toggle').forEach(btn => btn.textContent = soundEnabled ? "🔊" : "🔇"); }
+
+        function renderLevels(containerId, activeLevel) {
+            const container = document.getElementById(containerId); if(!container) return;
+            container.innerHTML = "";
+            for(let i=1; i<=21; i++) {
+                const btn = document.createElement('button'); btn.className = `level-chip ${i === activeLevel ? 'level-btn-active' : ''}`; btn.textContent = `Nív ${i}`;
+                btn.onclick = () => { 
+                    currentLevel = i; correctHitsCounter = 0; updateProgressUI(); renderLevels(containerId, i); 
+                    if (containerId === 'receiveLevels') { updateReceiveLevelInfo(); if (sessionRunning) startNewReceiveChallenge(); } 
+                    else if (containerId === 'sendTrainingLevels') { updateSendLevelInfo(); if(trainingSessionRunning) generateTrainingTask(); } 
+                    else { if (quizSessionRunning) generateQuiz(); if (transmissionSessionRunning) generateSendChallenge(); } 
+                };
+                container.appendChild(btn); if (i === activeLevel) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
+        }
+
+        // --- SISTEMA DE SESSÕES ---
+        function stopAllSessions() {
+            stopTrainingSession();
+            stopReceiveSession();
+            stopChallengeSession();
+            stopTransmissionChallenge();
+        }
+
+        function switchTab(tabId) {
+            // Desligar tudo ao sair da aba
+            stopAllSessions();
+
+            const tabButtons = document.querySelectorAll('#mainTabsContainer button');
+            tabButtons.forEach(btn => {
+                if (btn.id === tabId) { btn.classList.add('tab-active'); btn.classList.remove('text-slate-500'); }
+                else { btn.classList.remove('tab-active'); btn.classList.add('text-slate-500'); }
+            });
+            const key = tabId.replace('tab', '').toLowerCase();
+            Object.keys(sections).forEach(k => { if (sections[k]) sections[k].classList.toggle('hidden', k !== key); });
+            if (key === 'send') { renderLevels('sendTrainingLevels', currentLevel); updateSendLevelInfo(); }
+            if (key === 'receive') { renderLevels('receiveLevels', currentLevel); updateReceiveLevelInfo(); }
+            if (key === 'challenge') initChallenge();
+        }
+
+        // --- ENVIAR ---
+        function stopTrainingSession() {
+            trainingSessionRunning = false;
+            const dot = document.getElementById('trainingSessionStatusDot'), txt = document.getElementById('trainingSessionText'), btn = document.getElementById('trainingSessionToggle');
+            if(dot) { dot.classList.replace('bg-green-500', 'bg-red-500'); dot.classList.remove('shadow-[0_0_8px_rgba(239,68,68,0.5)]'); }
+            if(txt) txt.textContent = "OFF";
+            if(btn) btn.classList.replace('bg-green-900/40', 'bg-slate-700');
+            document.getElementById('trainingFeedback').textContent = "";
+        }
+        function updateSendLevelInfo() { const codes = LEVELS[currentLevel]; document.getElementById('sendLevelContent').innerHTML = codes.map(code => `<div class="flex flex-col items-center gap-1 font-bold text-slate-300"><span class="text-sm font-black text-white font-bold font-bold">${MORSE_CODE[code]}</span>${getMorseHTML(code)}</div>`).join(''); }
+        function generateTrainingTask() { document.getElementById('trainingFeedback').textContent = ""; document.getElementById('trainingFeedback').className = "h-12 w-full text-[11px] font-black uppercase text-center flex items-center justify-center px-4 rounded-xl transition-all"; const pool = LEVELS[currentLevel]; const code = pool[Math.floor(Math.random() * pool.length)]; trainingTarget = { char: MORSE_CODE[code], code: code }; document.getElementById('trainingTargetChar').textContent = trainingTarget.char; trainingMorse = ""; document.getElementById('trainingCurrentMorse').innerHTML = ""; }
+        function verifyTrainingSubmission() { if(!trainingSessionRunning || !trainingMorse) return; const fb = document.getElementById('trainingFeedback'); if (trainingMorse === trainingTarget.code) { fb.textContent = "Excelente! Transmissão correta."; fb.className = "h-12 w-full text-[11px] font-black uppercase bg-green-500/10 text-green-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner"; setTimeout(generateTrainingTask, 1500); } else { fb.textContent = "Sinal incorreto, tente de novo."; fb.className = "h-12 w-full text-[11px] font-black uppercase bg-red-500/10 text-red-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner"; trainingMorse = ""; document.getElementById('trainingCurrentMorse').innerHTML = ""; } }
+
+        // --- RECEBER ---
+        function updateReceiveLevelInfo() { const codes = LEVELS[currentLevel]; document.getElementById('receiveLevelContent').innerHTML = codes.map(code => `<div class="flex flex-col items-center gap-1 font-bold text-slate-300"><span class="text-sm font-black text-white font-bold font-bold">${MORSE_CODE[code]}</span>${getMorseHTML(code)}</div>`).join(''); }
+        function stopReceiveSession() { sessionRunning = false; const dot = document.getElementById('sessionStatusDot'), txt = document.getElementById('sessionText'), btn = document.getElementById('sessionToggle'); if(dot) { dot.classList.replace('bg-green-500', 'bg-red-500'); dot.classList.remove('shadow-[0_0_8px_rgba(239,68,68,0.5)]'); } if(txt) txt.textContent = "OFF"; if(btn) btn.classList.replace('bg-green-900/40', 'bg-slate-700'); clearTimeout(autoRevealTimer); clearTimeout(autoNextTimer); document.getElementById('answerChar').classList.add('text-transparent'); document.getElementById('answerMorse').innerHTML = ""; }
+        function startNewReceiveChallenge() { 
+            clearTimeout(autoRevealTimer); clearTimeout(autoNextTimer); 
+            const pool = LEVELS[currentLevel], code = pool[Math.floor(Math.random() * pool.length)]; 
+            receiveChallenge = { code, char: MORSE_CODE[code] }; 
+            document.getElementById('answerChar').textContent = "?"; 
+            document.getElementById('answerChar').classList.add('text-transparent'); 
+            playMorseSequence(code, document.getElementById('flashlightReceive'), document.getElementById('answerMorse')).then(() => { 
+                if (sessionRunning && document.getElementById('autoRevealToggle').checked) {
+                    autoRevealTimer = setTimeout(() => { 
+                        const charEl = document.getElementById('answerChar'); 
+                        charEl.textContent = receiveChallenge.char; 
+                        charEl.classList.remove('text-transparent'); 
+                        charEl.classList.add('text-white'); 
+                        if (sessionRunning && document.getElementById('autoNextToggle').checked) {
+                            autoNextTimer = setTimeout(() => { if (sessionRunning) startNewReceiveChallenge(); }, parseFloat(document.getElementById('nextTimerInput').value) * 1000);
+                        }
+                    }, parseFloat(document.getElementById('revealTimerInput').value) * 1000);
+                }
+            }); 
+        }
+
+        // --- DESAFIAR ---
+        function initChallenge() { renderLevels('challengeLevels', currentLevel); updateProgressUI(); if (challengeMode === 'receive' && quizSessionRunning) generateQuiz(); if (challengeMode === 'send' && transmissionSessionRunning) generateSendChallenge(); }
+        function stopChallengeSession() { quizSessionRunning = false; const dot = document.getElementById('sessionStatusDotChallenge'), txt = document.getElementById('sessionTextChallenge'), btn = document.getElementById('sessionToggleChallenge'); if(dot) dot.classList.replace('bg-green-500', 'bg-red-500'); if(txt) txt.textContent = "OFF"; if(btn) btn.classList.replace('bg-green-900/40', 'bg-slate-700'); document.getElementById('challengeOptions').innerHTML = ""; document.getElementById('challengeMorseDisplay').innerHTML = ""; document.getElementById('challengeFeedback').textContent = ""; quizChallenge = null; }
+        function stopTransmissionChallenge() { transmissionSessionRunning = false; const btn = document.getElementById('sessionToggleTransmission'), k = document.getElementById('challengeKeyer'); if(btn) { btn.querySelector('span:first-child').classList.replace('bg-green-500', 'bg-red-500'); btn.querySelector('span:last-child').textContent = "OFF"; btn.classList.replace('bg-green-900/40', 'bg-slate-700'); } if(k) { k.classList.replace('bg-slate-700', 'bg-slate-700/50'); k.classList.replace('cursor-pointer', 'cursor-not-allowed'); k.querySelector('svg').classList.add('grayscale', 'opacity-30'); } document.getElementById('targetLetters').classList.add('opacity-20'); document.getElementById('currentInputText').classList.add('opacity-20'); document.getElementById('btnClearSendChallenge').disabled = true; clearSendChallenge(); document.getElementById('challengeFeedback').textContent = ""; document.getElementById('nextChallengeQuiz').classList.add('hidden'); }
+        function clearSendChallenge() { challengeTransmitText = ""; challengeTransmitMorse = ""; document.getElementById('currentInputMorse').innerHTML = ""; document.getElementById('currentInputText').textContent = "..."; }
+
+        function generateQuiz() { 
+            if (!quizSessionRunning || isLevelUpPending) return; 
+            let quizAnsweredInternal = false; 
+            document.getElementById('challengeFeedback').textContent = ""; 
+            document.getElementById('challengeFeedback').className = "h-12 w-full text-[11px] font-black uppercase mt-2 text-center flex items-center justify-center px-4 rounded-xl transition-all"; 
+            document.getElementById('nextChallengeQuiz').classList.add('hidden'); 
+            const pool = LEVELS[currentLevel], correctCode = pool[Math.floor(Math.random() * pool.length)]; 
+            quizChallenge = { code: correctCode, char: MORSE_CODE[correctCode] }; 
+            let options = [quizChallenge.char]; const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split(""); 
+            while(options.length < 4) { let r = alpha[Math.floor(Math.random() * alpha.length)]; if(!options.includes(r)) options.push(r); } 
+            options.sort(() => Math.random() - 0.5); 
+            const container = document.getElementById('challengeOptions'); container.innerHTML = ""; 
+            options.forEach(opt => { 
+                const btn = document.createElement('button'); btn.className = "option-btn bg-slate-700 hover:bg-slate-600 text-white py-5 rounded-2xl font-black text-2xl border-b-4 border-slate-900 active:border-b-0 transition-all shadow-md"; btn.textContent = opt; 
+                btn.onclick = () => { 
+                    if (quizAnsweredInternal || !quizSessionRunning) return; quizAnsweredInternal = true; 
+                    document.getElementById('challengeTotal').textContent = parseInt(document.getElementById('challengeTotal').textContent) + 1; 
+                    const fb = document.getElementById('challengeFeedback'); 
+                    if (opt === quizChallenge.char) { 
+                        document.getElementById('challengeScore').textContent = parseInt(document.getElementById('challengeScore').textContent) + 1; 
+                        correctHitsCounter++; updateProgressUI(); btn.classList.add('option-correct'); 
+                        fb.textContent = "Correto! Parabéns."; fb.className = "h-12 w-full text-[11px] font-black mt-2 bg-green-500/10 text-green-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner"; 
+                        if (correctHitsCounter >= hitsToLevelUp) setTimeout(() => { if(quizSessionRunning) checkLevelProgression(); }, 1500);
+                        else setTimeout(() => { if (quizSessionRunning && challengeMode === 'receive') generateQuiz(); }, 2000); 
+                    } else { 
+                        btn.classList.add('option-wrong'); document.querySelectorAll('.option-btn').forEach(b => { if(b.textContent === quizChallenge.char) b.classList.add('option-correct'); }); 
+                        fb.textContent = `Incorreto. Era "${quizChallenge.char}".`; fb.className = "h-12 w-full text-[11px] font-black mt-2 bg-red-500/10 text-red-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner"; 
+                        document.getElementById('nextChallengeQuiz').classList.remove('hidden'); 
+                    } 
+                }; container.appendChild(btn); 
+            }); playMorseSequence(quizChallenge.code, document.getElementById('flashlightChallenge'), document.getElementById('challengeMorseDisplay')); 
+        }
+
+        function generateSendChallenge() { if (!transmissionSessionRunning) return; isLevelUpPending = false; document.getElementById('instructionText').textContent = "Transmita as Letras"; document.getElementById('challengeFeedback').textContent = ""; document.getElementById('nextChallengeQuiz').classList.add('hidden'); const pool = LEVELS[currentLevel]; currentTargetWord = ""; for(let i=0; i<3; i++) currentTargetWord += MORSE_CODE[pool[Math.floor(Math.random() * pool.length)]]; document.getElementById('targetLetters').textContent = currentTargetWord; clearSendChallenge(); }
+        function checkLevelProgression() { if (correctHitsCounter >= hitsToLevelUp) { isLevelUpPending = true; document.getElementById('btnModeSend').click(); if (!transmissionSessionRunning) document.getElementById('sessionToggleTransmission').click(); document.getElementById('instructionText').textContent = `Dominado! Nível ${currentLevel} Completo.`; document.getElementById('targetLetters').textContent = "OK"; document.getElementById('challengeFeedback').textContent = `Envie OK para o nível seguinte.`; document.getElementById('challengeFeedback').className = "h-12 w-full text-[11px] font-black mt-2 bg-blue-500/10 text-blue-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner"; clearSendChallenge(); return true; } return false; }
+
+        function performTransmissionVerification() {
+            if (!transmissionSessionRunning || challengeTransmitText === "") return;
+            const fb = document.getElementById('challengeFeedback');
+            if (isLevelUpPending) {
+                if (challengeTransmitText === "OK") {
+                    fb.textContent = "Excelente! Nível desbloqueado."; fb.className = "h-12 w-full text-[11px] font-black mt-2 bg-green-500/10 text-green-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner";
+                    isLevelUpPending = false; correctHitsCounter = 0; currentLevel = Math.min(21, currentLevel + 1); updateProgressUI(); renderLevels('challengeLevels', currentLevel); setTimeout(() => { if (transmissionSessionRunning) generateSendChallenge(); }, 2000);
+                } else {
+                    fb.textContent = `Tente "OK".`; fb.className = "h-12 w-full text-[11px] font-black mt-2 bg-blue-500/10 text-blue-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner";
+                    clearSendChallenge();
+                }
+                return;
+            }
+            document.getElementById('challengeTotal').textContent = parseInt(document.getElementById('challengeTotal').textContent) + 1;
+            if (challengeTransmitText === currentTargetWord) {
+                document.getElementById('challengeScore').textContent = parseInt(document.getElementById('challengeScore').textContent) + 1;
+                correctHitsCounter++; updateProgressUI(); fb.textContent = "Perfeito!"; fb.className = "h-12 w-full text-[11px] font-black mt-2 bg-green-500/10 text-green-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner";
+                if (correctHitsCounter >= hitsToLevelUp) checkLevelProgression(); else setTimeout(() => { if (transmissionSessionRunning) generateSendChallenge(); }, 2000);
+            } else {
+                fb.textContent = `Errou: "${challengeTransmitText}".`; fb.className = "h-12 w-full text-[11px] font-black mt-2 bg-red-500/10 text-red-400 text-center flex items-center justify-center px-4 rounded-xl shadow-inner";
+                document.getElementById('nextChallengeQuiz').classList.remove('hidden');
+            }
+        }
+
+        // --- MANIPULADORES ENTRADA ---
+        function handleInputDown(e, keyerId) {
+            if(e && e.cancelable) e.preventDefault();
+            if (keyerId === 'trainingKeyer' || keyerId === 'challengeKeyer') trainingIsPressed = true;
+            else if (keyerId === 'freeSendKeyer') fPressed = true;
+            const targetKeyer = document.getElementById(keyerId);
+            if (targetKeyer) targetKeyer.classList.add('keyer-active');
+            initAudio();
+            trainingOsc = audioCtx.createOscillator();
+            trainingOsc.type = 'sine';
+            trainingOsc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            trainingOsc.connect(gainNode);
+            if (soundEnabled) gainNode.gain.setTargetAtTime(globalVolume, audioCtx.currentTime, 0.01);
+            trainingOsc.start();
+            trainingPressStart = Date.now();
+        }
+
+        function handleInputUp(keyerId, morseDispId) {
+            let wasPressed = false;
+            if (keyerId === 'trainingKeyer' || keyerId === 'challengeKeyer') { if (trainingIsPressed) { wasPressed = true; trainingIsPressed = false; } }
+            else if (keyerId === 'freeSendKeyer') { if (fPressed) { wasPressed = true; fPressed = false; } }
+            if (!wasPressed) return;
+            const dur = Date.now() - trainingPressStart;
+            trainingLastUp = Date.now();
+            const tk = document.getElementById(keyerId); if (tk) tk.classList.remove('keyer-active');
+            if (trainingOsc) { if (soundEnabled) gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.01); trainingOsc.stop(); trainingOsc.disconnect(); trainingOsc = null; }
+            const char = (dur > 200 ? '-' : '.');
+            if(keyerId === 'trainingKeyer') trainingMorse += char;
+            else if(keyerId === 'challengeKeyer') challengeTransmitMorse += char;
+            else if(keyerId === 'freeSendKeyer') fMorse += char;
+            const disp = document.getElementById(morseDispId);
+            if (disp) disp.innerHTML = getMorseHTML(keyerId === 'trainingKeyer' ? trainingMorse : (keyerId === 'challengeKeyer' ? challengeTransmitMorse : fMorse));
+        }
+
+        // --- INICIALIZAÇÃO ---
+        window.onload = () => {
+            sections = { send: document.getElementById('sectionSend'), receive: document.getElementById('sectionReceive'), challenge: document.getElementById('sectionChallenge') };
+            
+            document.getElementById('tabSend').onclick = () => switchTab('tabSend');
+            document.getElementById('tabReceive').onclick = () => switchTab('tabReceive');
+            document.getElementById('tabChallenge').onclick = () => switchTab('tabChallenge');
+
+            document.getElementById('btnModeReceive').onclick = () => {
+                if (challengeMode === 'receive') return; challengeMode = 'receive';
+                document.getElementById('btnModeReceive').className = 'challenge-mode-box mode-receive-active'; document.getElementById('btnModeSend').className = 'challenge-mode-box';
+                document.getElementById('labelReceive').classList.remove('hidden'); document.getElementById('labelSend').classList.add('hidden');
+                document.getElementById('currentChallengeTitle').textContent = "Desafio de Recepção"; document.getElementById('currentChallengeTitle').className = "text-[11px] font-black uppercase tracking-[0.3em] text-blue-500";
+                document.getElementById('modeReceiveArea').classList.remove('hidden'); document.getElementById('modeSendArea').classList.add('hidden');
+                if (quizSessionRunning) generateQuiz();
+            };
+            document.getElementById('btnModeSend').onclick = () => {
+                if (challengeMode === 'send') return; challengeMode = 'send';
+                document.getElementById('btnModeSend').className = 'challenge-mode-box mode-send-active'; document.getElementById('btnModeReceive').className = 'challenge-mode-box';
+                document.getElementById('labelSend').classList.remove('hidden'); document.getElementById('labelReceive').classList.add('hidden');
+                document.getElementById('currentChallengeTitle').textContent = "Desafio de Transmissão"; document.getElementById('currentChallengeTitle').className = "text-[11px] font-black uppercase tracking-[0.3em] text-emerald-500";
+                document.getElementById('modeSendArea').classList.remove('hidden'); document.getElementById('modeReceiveArea').classList.add('hidden');
+                if (transmissionSessionRunning) generateSendChallenge();
+            };
+
+            document.getElementById('trainingSessionToggle').onclick = () => { 
+                trainingSessionRunning = !trainingSessionRunning; 
+                const dot = document.getElementById('trainingSessionStatusDot'), txt = document.getElementById('trainingSessionText'), btn = document.getElementById('trainingSessionToggle');
+                dot.classList.toggle('bg-red-500', !trainingSessionRunning); dot.classList.toggle('bg-green-500', trainingSessionRunning);
+                txt.textContent = trainingSessionRunning ? "ON" : "OFF";
+                btn.classList.toggle('bg-slate-700', !trainingSessionRunning); btn.classList.toggle('bg-green-900/40', trainingSessionRunning);
+                if(trainingSessionRunning) generateTrainingTask(); 
+            };
+            document.getElementById('sessionToggle').onclick = () => { 
+                sessionRunning = !sessionRunning; 
+                const dot = document.getElementById('sessionStatusDot'), txt = document.getElementById('sessionText'), btn = document.getElementById('sessionToggle');
+                dot.classList.toggle('bg-red-500', !sessionRunning); dot.classList.toggle('bg-green-500', sessionRunning);
+                txt.textContent = sessionRunning ? "ON" : "OFF";
+                btn.classList.toggle('bg-slate-700', !sessionRunning); btn.classList.toggle('bg-green-900/40', sessionRunning);
+                if(sessionRunning) startNewReceiveChallenge(); else stopReceiveSession();
+            };
+            document.getElementById('sessionToggleTransmission').onclick = () => { 
+                transmissionSessionRunning = !transmissionSessionRunning; 
+                const btn = document.getElementById('sessionToggleTransmission'), k = document.getElementById('challengeKeyer');
+                btn.querySelector('span:first-child').classList.toggle('bg-red-500', !transmissionSessionRunning); btn.querySelector('span:first-child').classList.toggle('bg-green-500', transmissionSessionRunning);
+                btn.querySelector('span:last-child').textContent = transmissionSessionRunning ? "ON" : "OFF";
+                btn.classList.toggle('bg-slate-700', !transmissionSessionRunning); btn.classList.toggle('bg-green-900/40', transmissionSessionRunning);
+                k.classList.toggle('bg-slate-700/50', !transmissionSessionRunning); k.classList.toggle('bg-slate-700', transmissionSessionRunning); k.classList.toggle('cursor-not-allowed', !transmissionSessionRunning); k.classList.toggle('cursor-pointer', transmissionSessionRunning);
+                k.querySelector('svg').classList.toggle('grayscale', !transmissionSessionRunning); k.querySelector('svg').classList.toggle('opacity-30', !transmissionSessionRunning);
+                if(transmissionSessionRunning) { if(isLevelUpPending) clearSendChallenge(); else generateSendChallenge(); } else stopTransmissionChallenge();
+            };
+            document.getElementById('sessionToggleChallenge').onclick = () => { 
+                quizSessionRunning = !quizSessionRunning; 
+                const btn = document.getElementById('sessionToggleChallenge');
+                btn.querySelector('span:first-child').classList.toggle('bg-red-500', !quizSessionRunning); btn.querySelector('span:first-child').classList.toggle('bg-green-500', quizSessionRunning);
+                btn.querySelector('span:last-child').textContent = quizSessionRunning ? "ON" : "OFF";
+                btn.classList.toggle('bg-slate-700', !quizSessionRunning); btn.classList.toggle('bg-green-900/40', quizSessionRunning);
+                if(quizSessionRunning) generateQuiz(); else stopChallengeSession();
+            };
+
+            setInterval(() => {
+                const now = Date.now();
+                if (!trainingIsPressed) {
+                    if (trainingMorse !== "" && (now - trainingLastUp > 650)) verifyTrainingSubmission();
+                    if (challengeTransmitMorse !== "" && (now - trainingLastUp > 650)) {
+                        if (document.getElementById('currentInputText').textContent === "...") { document.getElementById('currentInputText').textContent = ""; challengeTransmitText = ""; }
+                        challengeTransmitText += (MORSE_CODE[challengeTransmitMorse] || "?");
+                        document.getElementById('currentInputText').textContent = challengeTransmitText;
+                        challengeTransmitMorse = ""; document.getElementById('currentInputMorse').innerHTML = "";
+                        const limit = isLevelUpPending ? 2 : currentTargetWord.length;
+                        if (challengeTransmitText.length >= limit) performTransmissionVerification();
+                    }
+                }
+                if (!fPressed && fMorse !== "" && (now - trainingLastUp > 650)) {
+                    if(document.getElementById('freeSendText').textContent === "...") document.getElementById('freeSendText').textContent = "";
+                    document.getElementById('freeSendText').textContent += (MORSE_CODE[fMorse] || "?");
+                    fMorse = ""; document.getElementById('freeSendMorse').innerHTML = "";
+                }
+            }, 100);
+
+            window.onkeydown = (e) => { if (e.code === 'Space') { e.preventDefault(); if (e.repeat) return; if (!sections.send.classList.contains('hidden')) handleInputDown(null, 'trainingKeyer'); else if (!sections.challenge.classList.contains('hidden') && challengeMode === 'send' && transmissionSessionRunning) handleInputDown(null, 'challengeKeyer'); else if (!document.getElementById('freeSendModal').classList.contains('hidden')) handleInputDown(null, 'freeSendKeyer'); } };
+            window.onkeyup = (e) => { if (e.code === 'Space') { handleInputUp('trainingKeyer', 'trainingCurrentMorse'); handleInputUp('challengeKeyer', 'currentInputMorse'); handleInputUp('freeSendKeyer', 'freeSendMorse'); } };
+
+            const grid = document.getElementById('symbolGrid'); grid.innerHTML = "";
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ@&1234567890!?.,".split("").forEach(char => {
+                const code = Object.keys(MORSE_CODE).find(key => MORSE_CODE[key] === char); if (!code) return;
+                const container = document.createElement('div'); container.className = "flex flex-col items-center justify-center gap-3 bg-slate-700/20 p-4 rounded-2xl border border-slate-700/50 min-w-[75px] shadow-sm";
+                container.innerHTML = `<div class="text-xs font-black text-blue-400 mb-1 font-bold">${char}</div>${getMorseHTML(code)}`; grid.appendChild(container);
+            });
+
+            switchTab('tabSend'); 
+        };
+
+        window.onmouseup = window.ontouchend = () => { handleInputUp('trainingKeyer', 'trainingCurrentMorse'); handleInputUp('challengeKeyer', 'currentInputMorse'); handleInputUp('freeSendKeyer', 'freeSendMorse'); };
+        document.getElementById('trainingRepeat').onclick = () => trainingTarget && playMorseSequence(trainingTarget.code, null);
+        document.getElementById('playChallenge').onclick = () => receiveChallenge && playMorseSequence(receiveChallenge.code, document.getElementById('flashlightReceive'), document.getElementById('answerMorse'));
+        document.getElementById('playChallengeQuiz').onclick = () => quizChallenge && playMorseSequence(quizChallenge.code, document.getElementById('flashlightChallenge'), document.getElementById('challengeMorseDisplay'));
+        document.getElementById('btnClearSendChallenge').onclick = clearSendChallenge;
+        document.getElementById('nextChallengeQuiz').onclick = () => { if (challengeMode === 'receive') generateQuiz(); else generateSendChallenge(); };
+        document.getElementById('toggleMnemonic').onclick = () => { const cont = document.getElementById('mnemonicContainer'); cont.classList.toggle('hidden'); document.getElementById('toggleMnemonic').textContent = cont.classList.contains('hidden') ? "Ver Mnemônica" : "Ocultar Mnemônica"; };
+        document.getElementById('revealTimerInput').oninput = (e) => document.getElementById('revealTimeValue').textContent = parseFloat(e.target.value).toFixed(1) + 's';
+        document.getElementById('nextTimerInput').oninput = (e) => document.getElementById('nextTimeValue').textContent = parseFloat(e.target.value).toFixed(1) + 's';
+    </script>
+</body>
+</html>
